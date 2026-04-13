@@ -1,6 +1,6 @@
 #! /bin/bash
 BASE_DIR=RESULTS/
-MAX_JOBS=150
+MAX_JOBS=4
 
 trap "pkill -f sim_dramsim3" SIGINT
 

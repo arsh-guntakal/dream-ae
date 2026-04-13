@@ -2,7 +2,7 @@
 # set -x
 
 # Maximum number of simultaneous jobs
-MAX_JOBS=160
+MAX_JOBS=4
 
 # Function to wait for jobs to finish when limit is reached
 function wait_for_jobs {
@@ -43,6 +43,11 @@ while [[ "$#" -gt 0 ]]; do
     -lim|--limit)
       MAX_JOBS=$2
       echo "Max Jobs: $MAX_JOBS"
+      shift 2
+      ;;
+    -t|--trace)
+      trace_filter=$2
+      echo "Trace Filter: $trace_filter"
       shift 2
       ;;
     -m|--mem)
@@ -114,6 +119,13 @@ for trace in "${all_traces[@]}"
 do
     full_trace=$(realpath $trace)
     name=$(basename $trace)
+
+    if [ ! -z "$trace_filter" ]; then
+        if [[ ! "$name" =~ "$trace_filter" ]]; then
+            continue
+        fi
+    fi
+
     echo "Trace: $name"
     for i in $(seq 0 $((${#opts[@]} - 1)))
     do
@@ -123,6 +135,10 @@ do
         fi
 
         if [ $local -eq 1 ]; then
+            if [ -f "$prefix.out" ] && grep -q "AVG_CORE_CYCLES" "$prefix.out"; then
+                echo "Skipping $prefix.out (already finished)"
+                continue
+            fi
             nohup $BASE/memsim/$bin_name ${opts[$i]} $full_trace > $prefix.out 2>&1 &
             wait_for_jobs
         elif [ $parallel -eq 1 ]; then

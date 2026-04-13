@@ -7,22 +7,6 @@ import numpy as np
 import argparse
 from scipy.stats.mstats import gmean
 
-def parse_sim(file_path, args):
-    data = {
-        "File": get_workload_from_path(file_path),
-        "TYPE": "memsim"
-    }
-
-    with open(file_path, 'r') as file:
-        content = file.read()
-
-        pattern = r"DRAM_RFM\s*:\s*(\d+)"
-        match = re.search(pattern, content)
-        if match:
-            data["NUM_RFM"] = float(match.group(1))
-    return data
-
-
 suites = {
     'gap6': ['cc', 'pr', 'tc', 'bfs', 'bc', 'sssp'],
     'stream4': ['add', 'triad', 'copy', 'scale'],
@@ -32,14 +16,19 @@ suites = {
 
 def get_workload_from_path(file_path):
     all_workloads = list(itertools.chain.from_iterable(suites.values()))
+    # Sort by length descending to match longest possible workload name first
+    all_workloads.sort(key=len, reverse=True)
     for workload in all_workloads:
-        key = "_" + workload + "."
+        key = "_" + workload
         if key in file_path:
             vals = file_path.split(key)
             typ = vals[0].split('/')[-1]
+            if typ.endswith('_'):
+                typ = typ[:-1]
             name = workload
             return typ, name
     
+    # print(f"DEBUG: FAILED TO PARSE {file_path}")
     return None, None
 
 def group_by_suite(df):
@@ -150,10 +139,14 @@ def parse_dramsim3(file_path, args):
             data["WRITE_DRAIN_PER_REF"] = np.mean([float(d)/float(r) for d, r in zip(matches, refab_match)])
 
         matches = re.findall(r"CORE_\d+_IPC\s*:\s*(\d+\.?\d*)", content)
+        if not matches:
+             matches = re.findall(r"CORE_\d{2}_IPC\s*:\s*(\d+\.?\d*)", content)
         if matches:
             data["AVG_IPC"] = sum([float(m) for m in matches])/len(matches)
 
         matches = re.findall(r"CORE_\d+_MPKI\s*:\s*(\d+\.?\d*)", content)
+        if not matches:
+            matches = re.findall(r"CORE_\d{2}_MPKI\s*:\s*(\d+\.?\d*)", content)
         if matches:
             avg_mpki = sum([float(m) for m in matches])/len(matches)
             if args.filter_low_mpki and avg_mpki < 1:
@@ -239,11 +232,12 @@ def parse_directory(directory_path, args):
 
         if os.path.isdir(entry_path):
             all_data.extend(parse_directory(entry_path, args))
-        elif "sim_" in entry_path:
-            file_data = parse_sim(entry_path, args)
+        elif entry_path.endswith(".out"):
+            file_data = parse_dramsim3(entry_path, args)
             if file_data:
                 all_data.append(file_data)
         else:
+            # Maybe it's a JSON or something else
             file_data = parse_dramsim3(entry_path, args)
             if file_data:
                 all_data.append(file_data)
